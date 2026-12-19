@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sabine Maaß · Büro</title>
+<meta name="theme-color" content="#F7F4EF" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#161412" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Maaß Büro">
+<meta name="robots" content="noindex, nofollow">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="assets/favicon-32.png">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="stylesheet" href="styles.css">
+<script>
+/* Design sofort setzen (kein Aufblitzen) */
+(function(){try{var s=JSON.parse(localStorage.getItem("maass-cockpit-settings-v1")||"{}"),t=s.theme||"auto";
+if(t==="auto")t=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";document.documentElement.dataset.theme=t;}catch(e){}
+if(/Electron\//.test(navigator.userAgent))document.documentElement.classList.add("is-app");})();
+</script>
+</head>
+<body>
+<div class="titlebar">Maaß Büro</div>
+<div class="app">
+  <aside class="side" aria-label="Navigation">
+    <div class="side-logo">
+      <svg class="logo" viewBox="0 0 470 120" role="img" aria-label="Sabine Maaß Handelsagentur">
+        <g fill="none" stroke="#A9834E" stroke-width="3.2" stroke-linecap="round">
+          <path d="M14 100 V58 A28 28 0 0 1 70 58 V100"/><path d="M44 100 V58 A28 28 0 0 1 100 58 V100"/>
+        </g>
+        <line class="ink" x1="6" y1="100" x2="108" y2="100" stroke="#2A2A2A" stroke-width="3.2" stroke-linecap="round"/>
+        <circle class="ink" cx="57" cy="34.5" r="4" fill="#2A2A2A"/>
+        <text class="ink" x="130" y="70" font-family="'Cormorant Garamond','Iowan Old Style','Palatino Linotype',Georgia,serif" font-size="46" font-weight="500" fill="#2A2A2A">Sabine Maaß</text>
+        <text x="132" y="98" font-family="'Helvetica Neue',Arial,sans-serif" font-size="12.5" font-weight="600" fill="#A9834E" letter-spacing="4.2" textLength="238" lengthAdjust="spacing">HANDELSAGENTUR</text>
+      </svg>
+    </div>
+    <nav class="nav" id="nav">
+      <a href="#start" data-view="start"><span class="ico">◇</span><span>Start</span></a>
+      <a href="#marken" data-view="marken"><span class="ico">▦</span><span>Marken</span></a>
+      <a href="#dateien" data-view="dateien"><span class="ico">▤</span><span>Dateien</span></a>
+      <a href="#eichholtz" data-view="eichholtz" class="nav-eich"><span class="ico">✉</span><span>Eichholtz</span></a>
+      <a href="#mail" data-view="mail"><span class="ico">✎</span><span>Mail</span></a>
+      <a href="#bestellen" data-view="bestellen"><span class="ico">◈</span><span>Bestellen</span></a>
+      <a href="#kalender" data-view="kalender" class="nav-cal"><span class="ico">◷</span><span>Kalender</span></a>
+      <a href="#browser" data-view="browser" class="nav-browser" id="navBrowser" hidden><span class="ico">◎</span><span>Browser</span></a>
+      <a href="#einstellungen" data-view="einstellungen" class="nav-settings"><span class="ico">⚙</span><span>Einstellungen</span></a>
+    </nav>
+    <button type="button" class="theme-toggle" id="themeToggle"></button>
+    <div class="side-foot" id="sideFoot"></div>
+  </aside>
+
+  <header class="top">
+    <svg class="logo logo-mark" viewBox="0 20 114 90" aria-hidden="true">
+      <g fill="none" stroke="#A9834E" stroke-width="4" stroke-linecap="round"><path d="M14 100 V58 A28 28 0 0 1 70 58 V100"/><path d="M44 100 V58 A28 28 0 0 1 100 58 V100"/></g>
+      <line class="ink" x1="6" y1="100" x2="108" y2="100" stroke="#2A2A2A" stroke-width="4" stroke-linecap="round"/><circle class="ink" cx="57" cy="34.5" r="4.5" fill="#2A2A2A"/>
+    </svg>
+    <span class="top-title" id="topTitle">Start</span>
+    <a class="top-gear" href="#einstellungen" aria-label="Einstellungen">⚙</a>
+  </header>
+
+  <main class="main" id="main" tabindex="-1"></main>
+
+  <aside class="cal" id="cal" aria-label="Kalender"></aside>
+</div>
+
+<section class="browser" id="browser" hidden aria-label="Webseiten in der App">
+  <div class="br-head">
+    <button type="button" class="br-btn" id="brBack" title="Zurück" aria-label="Zurück">‹</button>
+    <button type="button" class="br-btn" id="brReload" title="Neu laden" aria-label="Neu laden">↻</button>
+    <div class="br-tabs" id="brTabs" role="tablist"></div>
+    <button type="button" class="br-btn" id="brOut" hidden title="In voller Ansicht öffnen" aria-label="In voller Ansicht öffnen">↗</button>
+    <button type="button" class="br-btn end" id="brHome" title="Zurück zur Übersicht" aria-label="Zurück zur Übersicht">✕</button>
+  </div>
+  <div class="br-progress"></div>
+  <div class="br-hint" id="brHint" hidden>Seite bleibt leer? Manche Seiten erlauben keine Anzeige in Apps – dann oben auf ↗ tippen.</div>
+  <div class="br-views" id="brViews"></div>
+</section>
+
+<div class="viewer" id="viewer" hidden>
+  <div class="viewer-bar">
+    <span class="viewer-name" id="viewerName"></span>
+    <span class="viewer-actions">
+      <a class="btn btn-line btn-sm" id="viewerOpen" target="_blank" rel="noopener">Extern öffnen</a>
+      <a class="btn btn-line btn-sm" id="viewerSave">Speichern</a>
+      <button class="btn btn-dark btn-sm" id="viewerClose" type="button">Schließen</button>
+    </span>
+  </div>
+  <div class="viewer-body" id="viewerBody"></div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="config.js"></script>
+  <script src="assets/signatur.js"></script>
+<script src="mail-web.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,26 @@
+# Maaß Büro auf Netlify: App (web/), Anmeldung (Edge-Funktion) und Mail-Brücke (Funktion).
+[build]
+  publish = "web"
+  command = "echo fertig"
+  edge_functions = "netlify/edge-functions"
+
+[build.environment]
+  NODE_VERSION = "20"
+
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
+  external_node_modules = ["imapflow", "mailparser", "nodemailer"]
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+    X-Frame-Options = "DENY"
+    Referrer-Policy = "no-referrer"
+    X-Content-Type-Options = "nosniff"
+
+[[headers]]
+  for = "/sw.js"
+  [headers.values]
+    Cache-Control = "no-cache"
