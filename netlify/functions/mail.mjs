@@ -8,6 +8,7 @@ import { ImapFlow } from "imapflow";
 import nodemailer from "nodemailer";
 import { simpleParser } from "mailparser";
 import { checkCookie, settings } from "../lib/auth.mjs";
+import dav from "../lib/caldav.cjs";
 
 const ICLOUD = { imapHost: "imap.mail.me.com", imapPort: 993, smtpHost: "smtp.mail.me.com", smtpPort: 587, label: "iCloud" };
 const TONLINE = { imapHost: "secureimap.t-online.de", imapPort: 993, smtpHost: "securesmtp.t-online.de", smtpPort: 465, label: "T-Online" };
@@ -268,6 +269,23 @@ const A = {
       }
     } catch (_) {}
     return true;
+  },
+  async calendar(ctx, from, to) {
+    const st = await store();
+    return dav.allEvents(await ctx.accs(), new Date(+from), new Date(+to),
+      async (a) => { const c = await st.get("kal-" + a.id); return c && Date.now() - c.at < 6 * 3600e3 ? c.cals : null; },
+      async (a, v) => { if (v) await st.set("kal-" + a.id, { at: Date.now(), cals: v }); else await st.del("kal-" + a.id); });
+  },
+  async addEvent(ctx, accId, calUrl, ev) { return dav.addEvent(await ctx.acc(accId), String(calUrl), ev); },
+  async deleteEvent(ctx, accId, url) { return dav.deleteEvent(await ctx.acc(accId), String(url)); },
+  // Abo-Link (webcal) für die Kalender-Spalte holen – das iPad darf ihn wegen CORS nicht selbst laden
+  async ics(_ctx, url) {
+    const u = new URL(String(url || "").replace(/^webcals?:\/\//i, "https://"));
+    if (u.protocol !== "https:" || /^(localhost|127\.|10\.|192\.168\.|169\.254\.|\[)/i.test(u.hostname)) throw new Error("Ungültiger Kalender-Link");
+    const r = await fetch(u.href, { redirect: "follow", signal: AbortSignal.timeout(8000) });
+    if (!r.ok) throw new Error("Kalender-Link nicht erreichbar");
+    const t = await r.text(); if (!/BEGIN:VCALENDAR/.test(t)) throw new Error("Kein Kalender unter diesem Link");
+    return t.slice(0, 4e6);
   },
   async contacts(ctx, q, _x, context) {
     q = String(q || "").trim().toLowerCase();

@@ -190,7 +190,7 @@
   }
   function outlookInbox() { return outlookMode() === "app" ? "ms-outlook://emails" : S.outlook.webUrl; }
   function outlookCalendar() { return outlookMode() === "app" ? "ms-outlook://events" : S.outlook.calendarUrl; }
-  function openCalendar() { if (S.calendar.mode === "outlook") return actOutlook("calendar"); openUrl(calendarUrl()); }
+  function openCalendar() { if (S.calendar.mode === "outlook") return actOutlook("calendar"); if (Cal.davApi()) { Cal.toggle(false); if (location.hash !== "#kalender") location.hash = "kalender"; else route(); return; } openUrl(calendarUrl()); }
   function calendarUrl() {
     if (S.calendar.mode === "outlook") return outlookCalendar();
     return S.calendar.icloudUrl;   // Apple-Kalender-App bzw. iCloud-Kalender am Surface
@@ -661,26 +661,48 @@
       }
       return res.sort((a, b) => a.start - b.start);
     },
+    davApi() { const m = mailApi(); return m && m.calendar ? m : null; },
     async load(force) {
-      const url = (S.calendar.icsUrl || "").trim();
+      const url = (S.calendar.icsUrl || "").trim(), api = this.davApi();
+      const key = (api ? "dav|" : "") + url;
       const cached = (() => { try { return JSON.parse(localStorage.getItem(CAL_KEY) || "null"); } catch (_) { return null; } })();
-      const useText = (t) => { this.raw = this.parse(t); };
-      if (cached && cached.url === url) useText(cached.text);
-      if (!url) { this.raw = []; this.status = "none"; return this.render(); }
-      if (!force && cached && cached.url === url && Date.now() - cached.at < 15 * 60 * 1000) { this.status = ""; return this.render(); }
-      this.loading = true; this.render();
+      const use = (c) => {
+        const list = [];
+        for (const it of c.items || []) for (const e of this.parse(it.ics)) list.push(Object.assign(e, { cal: it.cal, href: it.href }));
+        if (c.text) list.push(...this.parse(c.text));
+        this.calendars = c.calendars || []; this.hasAccount = !!c.hasAccount;
+        const col = Object.fromEntries(this.calendars.map((k) => [k.id, k.color]));
+        for (const e of list) if (e.cal) e.color = col[e.cal];
+        this.raw = list;
+      };
+      if (cached && cached.key === key) use(cached);
+      if (!api && !url) { this.raw = []; this.status = "none"; return this.render(); }
+      if (!force && cached && cached.key === key && Date.now() - cached.at < 15 * 60 * 1000) { this.status = cached.status || ""; return this.render(); }
+      if (this.loading) return; this.loading = true; this.render();
       try {
-        let text;
-        if (window.bueroApp && window.bueroApp.fetchIcs) text = await window.bueroApp.fetchIcs(url);
-        else { const r = await fetch(url.replace(/^webcals?:\/\//i, "https://")); if (!r.ok) throw 0; text = await r.text(); }
-        localStorage.setItem(CAL_KEY, JSON.stringify({ url, at: Date.now(), text }));
-        useText(text); this.status = "";
-      } catch (_) { this.status = cached && cached.url === url ? "offline" : "blocked"; }
+        const c = { key, at: Date.now(), items: [], calendars: [], text: "" };
+        if (api) {
+          const now = new Date(), from = new Date(now.getFullYear(), now.getMonth() - 3, 1), to = new Date(now.getFullYear(), now.getMonth() + 14, 1);
+          const r = await api.calendar(from, to);
+          c.items = r.items; c.calendars = r.calendars; c.hasAccount = r.hasAccount; c.failed = r.failed;
+        }
+        if (url) {
+          try {
+            if (window.bueroApp && window.bueroApp.fetchIcs) c.text = await window.bueroApp.fetchIcs(url);
+            else if (api && api.ics) c.text = await api.ics(url);
+            else { const r = await fetch(url.replace(/^webcals?:\/\//i, "https://")); if (!r.ok) throw 0; c.text = await r.text(); }
+          } catch (e) { if (!api) throw e; }
+        }
+        c.status = api && !c.hasAccount && !url ? "noaccount" : "";
+        localStorage.setItem(CAL_KEY, JSON.stringify(c));
+        use(c); this.status = c.status;
+      } catch (_) { this.status = cached && cached.key === key ? "offline" : "blocked"; }
       this.loading = false; this.render();
     },
     sameDay: (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate(),
     fmtT(e) { return e.allDay ? "ganztg." : e.start.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }); },
     render() {
+      if (CalPage.box && document.body.contains(CalPage.box)) CalPage.render();
       const box = $("#cal"); if (!box) return;
       const y = this.month.getFullYear(), mo = this.month.getMonth();
       const first = new Date(y, mo, 1), startOff = (first.getDay() + 6) % 7;
@@ -706,7 +728,7 @@
         list.append(h("div", { class: "cal-today" },
           h("div", { class: "cal-day", text: "Heute · " + today.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" }) }),
           todays.length ? todays.map((e) => h("div", { class: "ev" + (!e.allDay && e.end && e.end < now ? " past" : !e.allDay && e.start <= now && e.end > now ? " now" : "") },
-            h("span", { class: "t", text: this.fmtT(e) }), h("span", { class: "s" }, e.title || "(ohne Titel)", e.loc ? h("span", { class: "l", text: e.loc }) : null)))
+            h("span", { class: "t", text: this.fmtT(e) }), h("span", { class: "s", style: e.color ? "border-left:3px solid " + e.color + ";padding-left:8px" : null }, e.title || "(ohne Titel)", e.loc ? h("span", { class: "l", text: e.loc }) : null)))
           : h("p", { class: "muted", style: "padding:6px 0 4px", text: this.raw && this.raw.length ? "Heute keine Termine." : "—" })));
         show = evs.filter((e) => e.start >= tomorrow && e.start < agendaEnd).slice(0, 25);
       }
@@ -714,10 +736,11 @@
       for (const e of show) {
         const ds = new Date(e.start).toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" });
         if (ds !== lastDay) { list.append(h("div", { class: "cal-day", text: this.sel ? ds : (lastDay === "" ? "Demnächst · " : "") + ds })); lastDay = ds; }
-        list.append(h("div", { class: "ev" }, h("span", { class: "t", text: this.fmtT(e) }), h("span", { class: "s" }, e.title || "(ohne Titel)", e.loc ? h("span", { class: "l", text: e.loc }) : null)));
+        list.append(h("div", { class: "ev" }, h("span", { class: "t", text: this.fmtT(e) }), h("span", { class: "s", style: e.color ? "border-left:3px solid " + e.color + ";padding-left:8px" : null }, e.title || "(ohne Titel)", e.loc ? h("span", { class: "l", text: e.loc }) : null)));
       }
       const msg = this.loading ? "Termine werden geladen …"
         : this.status === "none" ? "Noch kein Kalender verbunden. Unter Einstellungen → Kalender den Abo-Link eintragen."
+        : this.status === "noaccount" ? "Für die Termine unter „Mail“ das iCloud-Konto verbinden (app-spezifisches Passwort) – dann erscheinen sie hier."
         : this.status === "blocked" ? (window.bueroApp ? "Kalender nicht erreichbar. Link prüfen." : "Termine lädt die Windows-App. Hier: „Kalender öffnen“.")
         : this.status === "offline" ? "Offline – zuletzt geladene Termine." : !show.length && this.sel ? "Keine Termine an diesem Tag." : "";
       box.replaceChildren(...[
@@ -733,8 +756,8 @@
         msg ? h("p", { class: "muted", style: "margin-top:10px", text: msg }) : null,
         list,
         h("div", { class: "cal-foot" },
-          h("button", { class: "btn btn-dark", type: "button", text: S.calendar.mode === "outlook" ? "Outlook-Kalender öffnen" : isIOS ? "Apple Kalender öffnen" : "iCloud-Kalender öffnen", onclick: openCalendar }),
-          S.calendar.icsUrl ? h("button", { class: "btn btn-line btn-sm", type: "button", text: "Termine aktualisieren", onclick: () => this.load(true) }) : h("a", { class: "btn btn-line btn-sm", href: "#einstellungen", text: "Kalender verbinden" }))].filter(Boolean));
+          h("button", { class: "btn btn-dark", type: "button", text: S.calendar.mode === "outlook" ? "Outlook-Kalender öffnen" : this.davApi() ? "Kalender groß öffnen" : isIOS ? "Apple Kalender öffnen" : "iCloud-Kalender öffnen", onclick: openCalendar }),
+          S.calendar.icsUrl || this.davApi() ? h("button", { class: "btn btn-line btn-sm", type: "button", text: "Termine aktualisieren", onclick: () => this.load(true) }) : h("a", { class: "btn btn-line btn-sm", href: "#einstellungen", text: "Kalender verbinden" }))].filter(Boolean));
     },
     toggle(force) {
       const narrow = matchMedia("(max-width: 1280px)").matches, root = document.documentElement;
@@ -743,7 +766,7 @@
     },
     init() {
       if (localStorage.getItem("maass-cal-off")) document.documentElement.classList.add("cal-off");
-      document.querySelector(".nav-cal").addEventListener("click", (e) => { e.preventDefault(); this.toggle(); });
+      document.querySelector(".nav-cal").addEventListener("click", (e) => { if (this.davApi() && S.calendar.mode !== "outlook") { this.toggle(false); return; } e.preventDefault(); this.toggle(); });
       this.load();
       // automatisch aktuell halten: alle 15 Min. neu laden, jede Minute „jetzt“ markieren, nach Mitternacht neuer Tag
       setInterval(() => this.load(), 15 * 60 * 1000);
@@ -754,6 +777,109 @@
         else this.render();
       }, 60 * 1000);
       addEventListener("focus", () => this.load());
+    }
+  };
+
+
+  /* ---------- Kalender-Seite (wie der Posteingang: alles in der App) ---------- */
+  const CalPage = {
+    box: null,
+    mount(main) {
+      this.box = h("div", { class: "kal" }); main.append(this.box);
+      Cal.load();
+      this.render();
+    },
+    render() {
+      const box = this.box; if (!box) return;
+      const api = Cal.davApi(), y = Cal.month.getFullYear(), mo = Cal.month.getMonth();
+      const first = new Date(y, mo, 1), startOff = (first.getDay() + 6) % 7, gridStart = new Date(y, mo, 1 - startOff), gridEnd = new Date(gridStart); gridEnd.setDate(gridEnd.getDate() + 42);
+      const today = new Date(); today.setHours(0, 0, 0, 0);
+      const sel = Cal.sel || today;
+      const evs = Cal.expand(Cal.raw || [], gridStart, gridEnd);
+      const onDay = (d) => { const n = new Date(d); n.setDate(d.getDate() + 1); return evs.filter((e) => (e.start < n && (e.end || e.start) > d) || Cal.sameDay(new Date(e.start), d)); };
+      const writable = (Cal.calendars || []).filter((c) => !c.readOnly);
+      const grid = h("div", { class: "kal-grid" }, ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"].map((d) => h("div", { class: "kal-dow", text: d })));
+      for (let i = 0; i < 42; i++) {
+        const d = new Date(gridStart); d.setDate(gridStart.getDate() + i);
+        const list = onDay(d), more = list.length - 3;
+        grid.append(h("button", { type: "button", class: "kal-d" + (d.getMonth() !== mo ? " out" : "") + (Cal.sameDay(d, today) ? " today" : "") + (Cal.sameDay(d, sel) ? " sel" : ""),
+          onclick: () => { Cal.sel = d; Cal.render(); } },
+          h("span", { class: "kal-n", text: String(d.getDate()) }),
+          ...list.slice(0, 3).map((e) => h("span", { class: "kal-e", style: "--c:" + (e.color || "var(--brass)") }, (e.allDay ? "" : Cal.fmtT(e) + " ") + (e.title || "(ohne Titel)"))),
+          more > 0 ? h("span", { class: "kal-more", text: "+" + more + " weitere" }) : null));
+      }
+      const dayList = onDay(sel);
+      const calName = (id) => ((Cal.calendars || []).find((c) => c.id === id) || {}).name || "";
+      const side = h("div", { class: "kal-side" },
+        h("div", { class: "eyebrow", text: Cal.sameDay(sel, today) ? "Heute" : "Ausgewählt" }),
+        h("h3", { text: sel.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" }) }),
+        dayList.length ? h("div", { class: "kal-list" }, dayList.map((e) => h("div", { class: "kal-item", style: "--c:" + (e.color || "var(--brass)") },
+          h("div", { class: "kal-t", text: e.allDay ? "ganztägig" : Cal.fmtT(e) + (e.end ? " – " + e.end.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) : "") }),
+          h("div", { class: "kal-title", text: e.title || "(ohne Titel)" }),
+          e.loc ? h("div", { class: "muted", text: e.loc }) : null,
+          e.cal ? h("div", { class: "kal-cal", text: calName(e.cal) }) : null,
+          api && e.href && !e.rrule && !((Cal.calendars || []).find((c) => c.id === e.cal) || {}).readOnly ? h("button", { class: "btn btn-line btn-sm", type: "button", text: "Löschen", onclick: async () => {
+            if (!confirm("Termin „" + (e.title || "") + "“ löschen?")) return;
+            const c = (Cal.calendars || []).find((k) => k.id === e.cal) || {};
+            try { await api.deleteEvent(c.acc, e.href); toast("Termin gelöscht"); Cal.load(true); } catch (err) { toast(String(err && err.message || "Löschen fehlgeschlagen").replace(/^Error invoking remote method '[^']+': (Error: )?/, "")); } } }) : null)))
+          : h("p", { class: "muted", text: "Keine Termine." }),
+        api && writable.length ? h("button", { class: "btn btn-dark", type: "button", text: "Neuer Termin", onclick: () => this.compose(sel) }) : null);
+      const msg = Cal.loading ? "Termine werden geladen …" : Cal.status === "noaccount" ? "Für die Termine unter „Mail“ das iCloud-Konto verbinden (app-spezifisches Passwort) – dann erscheinen sie hier."
+        : Cal.status === "none" ? "Noch kein Kalender verbunden." : Cal.status === "blocked" ? "Kalender nicht erreichbar." : Cal.status === "offline" ? "Offline – zuletzt geladene Termine." : "";
+      box.replaceChildren(
+        h("div", { class: "mx-top" },
+          h("h2", { text: Cal.month.toLocaleDateString("de-DE", { month: "long", year: "numeric" }) }),
+          h("span", { class: "muted", text: (Cal.calendars || []).map((c) => c.name).filter((n, i, a) => a.indexOf(n) === i).join(" · ") }),
+          h("span", { class: "mx-tools" },
+            h("button", { class: "btn btn-line btn-sm", type: "button", text: "‹", "aria-label": "Voriger Monat", onclick: () => { Cal.month = new Date(y, mo - 1, 1); Cal.render(); } }),
+            h("button", { class: "btn btn-line btn-sm", type: "button", text: "Heute", onclick: () => { Cal.month = new Date(today.getFullYear(), today.getMonth(), 1); Cal.sel = null; Cal.render(); } }),
+            h("button", { class: "btn btn-line btn-sm", type: "button", text: "›", "aria-label": "Nächster Monat", onclick: () => { Cal.month = new Date(y, mo + 1, 1); Cal.render(); } }),
+            api && writable.length ? h("button", { class: "btn btn-dark btn-sm", type: "button", text: "Neuer Termin", onclick: () => this.compose(sel) }) : null,
+            h("button", { class: "btn btn-line btn-sm", type: "button", text: "↻", "aria-label": "Aktualisieren", onclick: () => Cal.load(true) }))),
+        ...(msg ? [h("p", { class: "note", style: "margin:0 0 12px", text: msg })] : []),
+        h("div", { class: "kal-wrap" }, grid, side));
+    },
+    compose(day) {
+      const api = Cal.davApi(); const cals = (Cal.calendars || []).filter((c) => !c.readOnly); if (!api || !cals.length) return;
+      const pad = (n) => String(n).padStart(2, "0"), dstr = (d) => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+      const ov = h("div", { class: "viewer compose" });
+      const title = h("input", { type: "text", placeholder: "z. B. Termin Eichholtz Showroom" });
+      const date = h("input", { type: "date" }); date.value = dstr(day || new Date());
+      const allDay = h("input", { type: "checkbox" });
+      const t1 = h("input", { type: "time" }), t2 = h("input", { type: "time" });
+      const hNow = new Date().getHours() + 1; t1.value = pad(Math.min(hNow, 22)) + ":00"; t2.value = pad(Math.min(hNow + 1, 23)) + ":00";
+      t1.addEventListener("change", () => { const [a, b] = t1.value.split(":").map(Number); if (!isNaN(a)) t2.value = pad(Math.min(a + 1, 23)) + ":" + pad(b); });
+      const loc = h("input", { type: "text", placeholder: "optional" }), note = h("textarea", { rows: "3", placeholder: "optional" });
+      const cal = h("select", null, cals.map((c) => h("option", { value: c.id, text: c.name + (cals.some((x) => x.account !== c.account) ? " (" + c.account + ")" : "") })));
+      const times = h("div", { class: "grid g2", style: "gap:0 16px" }, h("label", { class: "f" }, h("span", { text: "Beginn" }), t1), h("label", { class: "f" }, h("span", { text: "Ende" }), t2));
+      allDay.addEventListener("change", () => { times.hidden = allDay.checked; });
+      const save = h("button", { class: "btn btn-dark btn-sm", type: "button", text: "Speichern" });
+      save.addEventListener("click", async () => {
+        if (!title.value.trim()) { toast("Bitte einen Titel eintragen"); title.focus(); return; }
+        const c = cals.find((k) => k.id === cal.value) || cals[0];
+        const ev = { title: title.value.trim(), loc: loc.value.trim(), note: note.value.trim(), allDay: allDay.checked };
+        if (allDay.checked) ev.date = date.value;
+        else {
+          const s1 = new Date(date.value + "T" + (t1.value || "09:00")), s2 = new Date(date.value + "T" + (t2.value || t1.value || "10:00"));
+          if (s2 <= s1) s2.setTime(s1.getTime() + 3600e3);
+          ev.start = s1.toISOString(); ev.end = s2.toISOString();
+        }
+        save.setAttribute("aria-disabled", "true"); save.textContent = "Speichere …";
+        try { await api.addEvent(c.acc, c.id, ev); toast("Termin gespeichert"); ov.remove(); Cal.sel = new Date(date.value + "T00:00"); Cal.month = new Date(Cal.sel.getFullYear(), Cal.sel.getMonth(), 1); Cal.load(true); }
+        catch (e) { toast(String(e && e.message || "Speichern fehlgeschlagen").replace(/^Error invoking remote method '[^']+': (Error: )?/, "")); save.removeAttribute("aria-disabled"); save.textContent = "Speichern"; }
+      });
+      ov.append(
+        h("div", { class: "viewer-bar" }, h("span", { class: "viewer-name", text: "Neuer Termin" }),
+          h("span", { class: "viewer-actions" }, save, h("button", { class: "btn btn-line btn-sm", type: "button", text: "Abbrechen", onclick: () => ov.remove() }))),
+        h("div", { class: "viewer-body" }, h("div", { class: "compose-form" },
+          h("label", { class: "f" }, h("span", { text: "Titel" }), title),
+          h("div", { class: "grid g2", style: "gap:0 16px" }, h("label", { class: "f" }, h("span", { text: "Datum" }), date),
+            h("label", { class: "f kal-check" }, allDay, h("span", { text: "Ganztägig" }))),
+          times,
+          h("label", { class: "f" }, h("span", { text: "Ort" }), loc),
+          h("label", { class: "f" }, h("span", { text: "Kalender" }), cal),
+          h("label", { class: "f" }, h("span", { text: "Notiz" }), note))));
+      document.body.append(ov); title.focus();
     }
   };
 
@@ -776,7 +902,7 @@
   };
 
   /* ---------- Router ---------- */
-  const titles = { browser: "Browser", start: "Start", marken: "Marken", dateien: "Dateien", mail: "Mail", bestellen: "Bestellen", einstellungen: "Einstellungen" };
+  const titles = { browser: "Browser", start: "Start", marken: "Marken", dateien: "Dateien", mail: "Mail", bestellen: "Bestellen", kalender: "Kalender", einstellungen: "Einstellungen" };
   function route() {
     const hash = location.hash.slice(1) || "start";
     const [view, arg] = hash.split("/");
@@ -790,7 +916,7 @@
     $("#topTitle").textContent = titles[v];
     document.title = titles[v] + " · Sabine Maaß Büro";
     const main = $("#main"); main.replaceChildren();
-    ({ start: viewStart, marken: viewBrands, dateien: viewFiles, mail: viewOutlook, bestellen: viewOrder, einstellungen: viewSettings })[v](main, arg && decodeURIComponent(arg));
+    ({ start: viewStart, marken: viewBrands, dateien: viewFiles, mail: viewOutlook, bestellen: viewOrder, kalender: (m) => CalPage.mount(m), einstellungen: viewSettings })[v](main, arg && decodeURIComponent(arg));
     window.scrollTo(0, 0);
   }
   addEventListener("hashchange", route);

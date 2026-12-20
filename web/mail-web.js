@@ -38,6 +38,10 @@
       return download(data, r.name, r.type);   // „Öffnen“ ohne eigene Vorschau und „Speichern“: iPad zeigt die Datei / Teilen-Menü
     },
     remove1: (id, box, uid) => call("delete", String(id), String(box), uid),
+    calendar: (from, to) => call("calendar", +from, +to),
+    addEvent: (acc, cal, ev) => call("addEvent", String(acc), String(cal), ev),
+    deleteEvent: (acc, url) => call("deleteEvent", String(acc), String(url)),
+    ics: (url) => call("ics", String(url)),
     send: (m) => {
       const atts = (m.attachments || []).map((x) => ({ name: x.name, data: toB64(x.data) }));
       if (atts.reduce((n, x) => n + x.data.length, 0) > 5.4e6) return Promise.reject(new Error("Anhänge sind zu groß fürs iPad (zusammen max. etwa 4 MB) – bitte am Surface senden."));

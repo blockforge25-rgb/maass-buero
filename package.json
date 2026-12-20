@@ -1,7 +1,7 @@
 {
   "name": "maass-buero",
   "private": true,
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "Maaß Büro – App für Sabine Maaß Handelsagentur (Netlify: Anmeldung + Mail-Brücke)",
   "type": "module",
   "engines": { "node": ">=20" },
