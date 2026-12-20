@@ -670,7 +670,7 @@
         const list = [];
         for (const it of c.items || []) for (const e of this.parse(it.ics)) list.push(Object.assign(e, { cal: it.cal, href: it.href }));
         if (c.text) list.push(...this.parse(c.text));
-        this.calendars = c.calendars || []; this.hasAccount = !!c.hasAccount;
+        this.calendars = c.calendars || []; this.hasAccount = !!c.hasAccount; this.failed = c.failed || [];
         const col = Object.fromEntries(this.calendars.map((k) => [k.id, k.color]));
         for (const e of list) if (e.cal) e.color = col[e.cal];
         this.raw = list;
@@ -823,8 +823,9 @@
             const c = (Cal.calendars || []).find((k) => k.id === e.cal) || {};
             try { await api.deleteEvent(c.acc, e.href); toast("Termin gelöscht"); Cal.load(true); } catch (err) { toast(String(err && err.message || "Löschen fehlgeschlagen").replace(/^Error invoking remote method '[^']+': (Error: )?/, "")); } } }) : null)))
           : h("p", { class: "muted", text: "Keine Termine." }),
-        api && writable.length ? h("button", { class: "btn btn-dark", type: "button", text: "Neuer Termin", onclick: () => this.compose(sel) }) : null);
-      const msg = Cal.loading ? "Termine werden geladen …" : Cal.status === "noaccount" ? "Für die Termine unter „Mail“ das iCloud-Konto verbinden (app-spezifisches Passwort) – dann erscheinen sie hier."
+        h("button", { class: "btn btn-dark", type: "button", text: "Neuer Termin", onclick: () => this.compose(sel) }));
+      const fail = (Cal.failed || []).length ? "Kalender nicht geladen: " + Cal.failed.join(" · ") : "";
+      const msg = Cal.loading ? "Termine werden geladen …" : fail ? fail : api && !Cal.hasAccount ? "Termine kommen hier nur über den Abo-Link (nur lesen). Zum Eintragen unter „Mail“ → „+ Konto hinzufügen“ das iCloud-Konto verbinden (app-spezifisches Passwort)." : Cal.status === "noaccount" ? "Für die Termine unter „Mail“ das iCloud-Konto verbinden (app-spezifisches Passwort) – dann erscheinen sie hier."
         : Cal.status === "none" ? "Noch kein Kalender verbunden." : Cal.status === "blocked" ? "Kalender nicht erreichbar." : Cal.status === "offline" ? "Offline – zuletzt geladene Termine." : "";
       box.replaceChildren(
         h("div", { class: "mx-top" },
@@ -834,13 +835,18 @@
             h("button", { class: "btn btn-line btn-sm", type: "button", text: "‹", "aria-label": "Voriger Monat", onclick: () => { Cal.month = new Date(y, mo - 1, 1); Cal.render(); } }),
             h("button", { class: "btn btn-line btn-sm", type: "button", text: "Heute", onclick: () => { Cal.month = new Date(today.getFullYear(), today.getMonth(), 1); Cal.sel = null; Cal.render(); } }),
             h("button", { class: "btn btn-line btn-sm", type: "button", text: "›", "aria-label": "Nächster Monat", onclick: () => { Cal.month = new Date(y, mo + 1, 1); Cal.render(); } }),
-            api && writable.length ? h("button", { class: "btn btn-dark btn-sm", type: "button", text: "Neuer Termin", onclick: () => this.compose(sel) }) : null,
+            h("button", { class: "btn btn-dark btn-sm", type: "button", text: "Neuer Termin", onclick: () => this.compose(sel) }),
             h("button", { class: "btn btn-line btn-sm", type: "button", text: "↻", "aria-label": "Aktualisieren", onclick: () => Cal.load(true) }))),
         ...(msg ? [h("p", { class: "note", style: "margin:0 0 12px", text: msg })] : []),
         h("div", { class: "kal-wrap" }, grid, side));
     },
     compose(day) {
-      const api = Cal.davApi(); const cals = (Cal.calendars || []).filter((c) => !c.readOnly); if (!api || !cals.length) return;
+      const api = Cal.davApi(); const cals = (Cal.calendars || []).filter((c) => !c.readOnly);
+      if (!api) return toast("Neue Termine gehen in der Windows-App und in der Netlify-App.");
+      if (!cals.length) {
+        if (!Cal.hasAccount) { toast("Zum Eintragen bitte zuerst das iCloud-Konto verbinden (app-spezifisches Passwort)"); location.hash = "mail"; setTimeout(() => MailUI.setup && MailUI.root && MailUI.setup(MailUI.root, false), 900); return; }
+        return toast("Kein beschreibbarer iCloud-Kalender gefunden" + ((Cal.failed || []).length ? ": " + Cal.failed.join(" · ") : ""));
+      }
       const pad = (n) => String(n).padStart(2, "0"), dstr = (d) => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
       const ov = h("div", { class: "viewer compose" });
       const title = h("input", { type: "text", placeholder: "z. B. Termin Eichholtz Showroom" });

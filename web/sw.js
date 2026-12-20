@@ -1,5 +1,5 @@
 /* Offline-Cache. Bei Änderungen VERSION erhöhen, dann holen sich alle Geräte die neue Fassung. */
-const VERSION = "maass-buero-v31-n";
+const VERSION = "maass-buero-v32-n";
 const FILES = ["./", "index.html", "styles.css", "app.js", "mail-web.js", "config.js", "assets/signatur.js", "manifest.webmanifest",
   "assets/icon-192.png", "assets/icon-512.png", "assets/apple-touch-icon.png", "assets/favicon-32.png",
   "assets/logos/lambert.png", "assets/logos/eichholtz.png", "assets/logos/rohleder.png", "assets/logos/mojoo.png",
