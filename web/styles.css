@@ -252,23 +252,31 @@ table.data tr:first-child td { background: var(--paper-2); font-weight: 600; pos
 .viewer-body .compose-editor img { max-width: 100%; margin: 0; }
 .mx-sig:empty { display: none; }
 .mx-wrap { container-type: inline-size; }
+/* iPad: Ordner-Liste links bleibt, Lesen ersetzt die Nachrichtenliste */
 @container (max-width: 1050px) {
-  .mx { grid-template-columns: 1fr; }
-  .mx-folders { display: flex; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: 0; }
-  .mx-f { width: auto; white-space: nowrap; border-left: 0; border-bottom: 2px solid transparent; }
-  .mx { grid-template-rows: auto 1fr; }
-  .mx-folders { align-items: stretch; }
-  .mx-f, .mx-acc { flex: none; }
-  .mx-acc { display: flex; align-items: center; padding: 0 8px 0 18px; margin-left: 8px; border-left: 1px solid var(--line); overflow: visible; }
-  .mx-f.add { margin-top: 0; }
-  .mx.eich { grid-template-columns: 1fr; }
-  .mx-f.on { border-bottom-color: var(--brass); }
+  .mx { grid-template-columns: 190px minmax(0, 1fr); }
+  .mx.eich { grid-template-columns: 190px minmax(0, 1fr); }
   .mx .mx-read { display: none; }
   .mx.reading .mx-list { display: none; }
-  .mx.reading .mx-read { display: block; max-height: none; }
+  .mx.reading .mx-read { display: block; }
   .mx-back { display: inline-flex; }
   .mx-tools { margin-left: 0; width: 100%; }
   .mx-tools input { flex: 1; width: auto; }
+  .mx-acc { white-space: normal; overflow-wrap: anywhere; }
+}
+/* iPhone: Ordner als Leiste oben */
+@container (max-width: 480px) {
+  .mx, .mx.eich { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+  .mx-folders { display: flex; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: 0; align-items: stretch; }
+  .mx-f { width: auto; white-space: nowrap; border-left: 0; border-bottom: 2px solid transparent; }
+  .mx-f, .mx-acc { flex: none; }
+  .mx-acc { display: flex; align-items: center; padding: 0 8px 0 18px; margin-left: 8px; border-left: 1px solid var(--line); overflow: visible; white-space: nowrap; }
+  .mx-f.add { margin-top: 0; }
+  .mx-f.on { border-bottom-color: var(--brass); }
+  .mx.reading .mx-read { max-height: none; }
+  .mx-tools { flex-wrap: wrap; }
+  .mx-tools input { flex: 1 1 100%; }
+  .mx-tools .btn { white-space: nowrap; }
 }
 
 /* Kalender-Spalte rechts */
